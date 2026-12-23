@@ -25,6 +25,7 @@ class _MockTdaiState:
         self.requests: list[tuple[str, str, dict[str, str], Any]] = []
         self.messages: list[dict[str, Any]] = []
         self.fail_meta_auth = False
+        self.fail_data_auth = False
         self.valid_agents = ["agt-example"]
         self.expected_user_key = "sk-mem-test-key"
         self.expected_kg_key = "ks-svc-test-key"
@@ -76,6 +77,21 @@ def _start_mock_server(state: _MockTdaiState) -> tuple[HTTPServer, str]:
                         },
                     )
                     return
+
+            if self.path == "/v3/conversation/count":
+                if state.fail_data_auth:
+                    self._send(
+                        401,
+                        {
+                            "error": (
+                                "Missing or invalid Authorization header. "
+                                "Expected: Bearer {api_key}"
+                            )
+                        },
+                    )
+                    return
+                self._send(200, {"code": 0, "data": {"total": len(state.messages)}})
+                return
 
             if self.path == "/v3/conversation/add":
                 for msg in body["messages"]:
@@ -254,9 +270,51 @@ def test_doctor_fails_when_agent_not_in_team() -> None:
         server.shutdown()
 
 
-def test_cli_doctor_exit_code_and_contracts_command(capsys: pytest.CaptureFixture[str]) -> None:
+def test_doctor_fails_on_data_auth_401_and_skips_probe() -> None:
+    state = _MockTdaiState()
+    state.fail_data_auth = True
+    server, url = _start_mock_server(state)
+    try:
+        report = run_doctor(_make_config(url), probe=True)
+        assert report.ok is False
+        by_layer = {c.layer: c.status for c in report.checks}
+        assert by_layer["health"] == "pass"
+        assert by_layer["meta_auth"] == "pass"
+        assert by_layer["agent_binding"] == "pass"
+        assert by_layer["data_auth"] == "fail"
+        assert by_layer["knowledge_auth"] == "pass"
+        assert by_layer["probe"] == "skip"
+    finally:
+        server.shutdown()
+
+
+def test_doctor_knowledge_auth_fail_on_401_and_warn_when_unreachable() -> None:
     state = _MockTdaiState()
     server, url = _start_mock_server(state)
+    try:
+        bad_kg = run_doctor(_make_config(url, knowledge_api_key="wrong"))
+        assert bad_kg.ok is False
+        assert {c.layer: c.status for c in bad_kg.checks}["knowledge_auth"] == "fail"
+
+        # Find an unused port cleanly by shutting down a temporary server
+        tmp_srv = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        dead_port = tmp_srv.server_address[1]
+        tmp_srv.server_close()
+
+        down_kg = run_doctor(_make_config(url, knowledge_url=f"http://127.0.0.1:{dead_port}"))
+        assert down_kg.ok is True
+        assert {c.layer: c.status for c in down_kg.checks}["knowledge_auth"] == "warn"
+    finally:
+        server.shutdown()
+
+
+def test_cli_doctor_exit_code_and_contracts_command(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = _MockTdaiState()
+    server, url = _start_mock_server(state)
+    monkeypatch.setenv("TDAI_KNOWLEDGE_API_KEY", "ks-svc-test-key")
     try:
         code = cli_main(
             [
