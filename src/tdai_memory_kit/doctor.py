@@ -3,12 +3,14 @@
 Checks are ordered from cheapest local checks to live verification so failures
 surface at the exact broken layer instead of hiding behind 'health: ok':
 
-  1. config        -> URLs, service_id, tenancy fields present
-  2. secrets       -> auth key presence (never prints raw values)
-  3. health        -> MemoryCore /health liveness
-  4. meta_auth     -> /v3/meta/team/list authenticates user_key honestly
-  5. agent_binding -> configured agent_id exists inside configured team_id
-  6. probe (opt)   -> real L0 round-trip: add unique marker -> search -> cleanup
+  1. config         -> URLs, service_id, tenancy fields present
+  2. secrets        -> auth key presence (never prints raw values)
+  3. health         -> MemoryCore /health liveness
+  4. meta_auth      -> /v3/meta/team/list authenticates user_key honestly
+  5. agent_binding  -> configured agent_id exists inside configured team_id
+  6. data_auth      -> read-only /v3/conversation/count catches gateway Bearer 401
+  7. knowledge_auth -> read-only /v3/wiki/list checks optional MemoryKnowledge key
+  8. probe (opt)    -> real L0 round-trip: add unique marker -> search -> cleanup
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import Literal
 from .client import TdaiClient
 from .config import TdaiConfig, mask_secret
 from .contracts import TARGET_CORE_VERSION, utc_iso_ms
-from .errors import TdaiError
+from .errors import TdaiAuthError, TdaiConnectionError, TdaiError
 
 CheckStatus = Literal["pass", "warn", "fail", "skip"]
 
@@ -166,11 +168,64 @@ def run_doctor(config: TdaiConfig, *, probe: bool = False) -> DoctorReport:
         except TdaiError as exc:
             checks.append(CheckResult("agent_binding", "fail", str(exc)))
 
-    # 6. Optional live L0 round-trip probe (add -> search -> delete)
+    # 6. Read-only data-plane auth check (/v3/conversation/count)
+    data_ok = False
+    if not health_ok or missing_tenancy:
+        checks.append(
+            CheckResult("data_auth", "skip", "Skipped because config or health check failed")
+        )
+    else:
+        try:
+            count_info = client.count_conversations()
+            data_ok = True
+            total = count_info.get("total", count_info.get("count", "ok"))
+            checks.append(
+                CheckResult(
+                    "data_auth",
+                    "pass",
+                    f"Data plane authorized (/v3/conversation/count total={total})",
+                )
+            )
+        except TdaiError as exc:
+            checks.append(CheckResult("data_auth", "fail", str(exc)))
+
+    # 7. Read-only MemoryKnowledge check (/v3/wiki/list)
+    if not config.team_id:
+        checks.append(CheckResult("knowledge_auth", "skip", "Skipped because team_id is unset"))
+    else:
+        try:
+            wikis = client.list_wikis(limit=1)
+            checks.append(
+                CheckResult(
+                    "knowledge_auth",
+                    "pass",
+                    f"MemoryKnowledge authorized ({len(wikis)} wiki(s) returned on sample page)",
+                )
+            )
+        except TdaiAuthError as exc:
+            checks.append(CheckResult("knowledge_auth", "fail", str(exc)))
+        except TdaiConnectionError as exc:
+            checks.append(
+                CheckResult(
+                    "knowledge_auth",
+                    "warn",
+                    f"MemoryKnowledge unreachable (optional service): {exc}",
+                )
+            )
+        except TdaiError as exc:
+            checks.append(CheckResult("knowledge_auth", "fail", str(exc)))
+
+    # 8. Optional live L0 round-trip probe (add -> search -> delete)
     if not probe:
         checks.append(CheckResult("probe", "skip", "Pass --probe to run live L0 round-trip test"))
-    elif not health_ok or missing_tenancy:
-        checks.append(CheckResult("probe", "skip", "Skipped because config or health check failed"))
+    elif not health_ok or missing_tenancy or not data_ok:
+        checks.append(
+            CheckResult(
+                "probe",
+                "skip",
+                "Skipped because config, health, or data_auth check failed",
+            )
+        )
     else:
         token = uuid.uuid4().hex[:10].upper()
         marker = f"TDAI-DOCTOR-PROBE-{token}"

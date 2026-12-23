@@ -106,7 +106,9 @@ Layers checked:
 3. `health` — `GET /health` liveness
 4. `meta_auth` — `POST /v3/meta/team/list` validates `user_key` against the target instance
 5. `agent_binding` — confirms `agent_id` actually belongs to `team_id`
-6. `probe` (`--probe`) — live L0 round-trip: write unique marker → search → delete
+6. `data_auth` — read-only `POST /v3/conversation/count` catches missing/invalid gateway Bearer auth
+7. `knowledge_auth` — read-only `POST /v3/wiki/list` verifies MemoryKnowledge (`warn` if optional service is unreachable, `fail` on 401)
+8. `probe` (`--probe`) — live L0 round-trip: write unique marker → search → delete
 
 ---
 

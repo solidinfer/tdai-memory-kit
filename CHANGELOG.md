@@ -2,6 +2,12 @@
 
 All notable changes to `tdai-memory-kit` will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `tdai-mem doctor` read-only `data_auth` (`/v3/conversation/count`) check to catch missing/invalid `TDAI_GATEWAY_API_KEY` Bearer auth even without `--probe`.
+- `tdai-mem doctor` read-only `knowledge_auth` (`/v3/wiki/list`) check (`fail` on 401/error, `warn` when optional MemoryKnowledge is unreachable).
+
 ## [0.1.0] - 2026-12-23
 
 ### Added
