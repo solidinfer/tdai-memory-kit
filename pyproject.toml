@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tdai-memory-kit"
+version = "0.1.0"
+description = "Unofficial CLI, agent skills, lifecycle hooks, and optional MCP wrapper for TencentDB Agent Memory."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Fariz Al Mustaqim", email = "fariz@solidinfer.com" },
+]
+keywords = [
+  "tencentdb",
+  "agent-memory",
+  "ai-agents",
+  "claude-code",
+  "codex",
+  "hermes-agent",
+  "agent-skills",
+  "mcp",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2.0"]
+dev = ["pytest>=8.0.0", "ruff>=0.6.0"]
+
+[project.scripts]
+tdai-mem = "tdai_memory_kit.cli:main"
+tdai-mem-mcp = "tdai_memory_kit.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/solidinfer/tdai-memory-kit"
+Repository = "https://github.com/solidinfer/tdai-memory-kit"
+Issues = "https://github.com/solidinfer/tdai-memory-kit/issues"
+Organization = "https://solidinfer.com"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tdai_memory_kit"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

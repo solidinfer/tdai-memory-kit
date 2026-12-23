@@ -1,0 +1,11 @@
+{
+  "core_url": "http://127.0.0.1:8420",
+  "knowledge_url": "http://127.0.0.1:8424",
+  "service_id": "default",
+  "team_id": "team-example",
+  "agent_id": "agt-example",
+  "user_id": "usr-example",
+  "task_id": "default",
+  "timeout": 15.0,
+  "enable_experimental": false
+}
